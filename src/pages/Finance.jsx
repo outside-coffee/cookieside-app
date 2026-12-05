@@ -174,7 +174,6 @@ export default function Finance({ sales = [], orders = [], loading }) {
     };
     window.addEventListener('afterprint',cleanup,{once:true});
     window.print();
-    setTimeout(cleanup,1000);
   };
 
   const openCreate = type => { setEditId(null); setForm(emptyForm(type)); setAttachment(null); setModalType(type); };
