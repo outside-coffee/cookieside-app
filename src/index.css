@@ -1194,6 +1194,10 @@ tbody tr:hover td { background: var(--sand); }
   body.print-finance-monthly-report .page-inner>*:not(.finance-monthly-report){display:none!important}
   body.print-finance-monthly-report .main-content,
   body.print-finance-monthly-report .page-inner{margin:0!important;padding:0!important;max-width:none!important}
+  /* The global print stylesheet hides body descendants by default.
+     Explicitly restore visibility for the finance report and all its children. */
+  body.print-finance-monthly-report .finance-monthly-report,
+  body.print-finance-monthly-report .finance-monthly-report *{visibility:visible!important}
   body.print-finance-monthly-report .finance-monthly-report{
     display:block!important;
     color:#111;
