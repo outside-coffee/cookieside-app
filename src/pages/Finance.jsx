@@ -3,11 +3,12 @@ import toast from 'react-hot-toast';
 import { attachmentsAPI, financeAPI } from '../lib/api';
 import { LoadingScreen, Modal, SectionHeader } from '../components/UI';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const formatDate = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const today = () => formatDate(new Date());
 const daysAgo = days => {
   const date = new Date();
   date.setDate(date.getDate() - days);
-  return date.toISOString().slice(0, 10);
+  return formatDate(date);
 };
 const CATEGORIES = {
   expense: ['Achats matières', 'Consommables · Hygiène et nettoyage', 'Consommables · Production', 'Consommables · Emballages', 'Consommables · Bureau et divers', 'Loyer', 'Énergie', 'Transport', 'Marketing', 'Services', 'Salaires', 'Autre charge'],
@@ -19,12 +20,24 @@ const inPeriod = (date, dates) => {
   const value = String(date || '').slice(0, 10);
   return value && (!dates.from || value >= dates.from) && (!dates.to || value <= dates.to);
 };
-const formatDate = date => date.toISOString().slice(0,10);
 const monthRange = offset => {
   const now=new Date();
   const first=new Date(now.getFullYear(),now.getMonth()+offset,1);
   const last=offset===0 ? now : new Date(now.getFullYear(),now.getMonth()+offset+1,0);
   return {from:formatDate(first),to:formatDate(last)};
+};
+const monthValue = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+const reportMonthRange = value => {
+  const [year,month]=value.split('-').map(Number);
+  const now=new Date();
+  const first=new Date(year,month-1,1);
+  const monthEnd=new Date(year,month,0);
+  const current=year===now.getFullYear() && month===now.getMonth()+1;
+  return {from:formatDate(first),to:formatDate(current?now:monthEnd)};
+};
+const reportMonthLabel = value => {
+  const [year,month]=value.split('-').map(Number);
+  return new Date(year,month-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
 };
 const weekRange = offset => {
   const now=new Date();
@@ -47,6 +60,7 @@ export default function Finance({ sales = [], orders = [], loading }) {
   const [entriesLoading, setEntriesLoading] = useState(true);
   const [dates, setDates] = useState({ from:daysAgo(30), to:today() });
   const [channel, setChannel] = useState('all');
+  const [reportMonth,setReportMonth]=useState(monthValue(new Date()));
   const [modalType, setModalType] = useState(null);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(emptyForm('expense'));
@@ -144,6 +158,25 @@ export default function Finance({ sales = [], orders = [], loading }) {
     };
   }, [recognizedOrders, recognizedSales, pendingOrders, paidOrders, filteredEntries, entries, dates, channel]);
 
+  const selectReportMonth = value => {
+    setReportMonth(value);
+    setDates(reportMonthRange(value));
+    setChannel('all');
+    setTab('result');
+  };
+  const printMonthlyReport = () => {
+    const previousTitle=document.title;
+    document.title=`Inside_Rapport_Finance_${reportMonthLabel(reportMonth).replace(/\s+/g,'_')}`;
+    document.body.classList.add('print-finance-monthly-report');
+    const cleanup=()=>{
+      document.body.classList.remove('print-finance-monthly-report');
+      document.title=previousTitle;
+    };
+    window.addEventListener('afterprint',cleanup,{once:true});
+    window.print();
+    setTimeout(cleanup,1000);
+  };
+
   const openCreate = type => { setEditId(null); setForm(emptyForm(type)); setAttachment(null); setModalType(type); };
   const openEdit = entry => {
     setEditId(entry.id);
@@ -178,6 +211,17 @@ export default function Finance({ sales = [], orders = [], loading }) {
       <button className={tab === 'result' ? 'active' : ''} onClick={() => setTab('result')}>Synthèse</button>
       <button className={tab === 'expense' ? 'active' : ''} onClick={() => setTab('expense')}>Charges</button>
       <button className={tab === 'investment' ? 'active' : ''} onClick={() => setTab('investment')}>Investissements</button>
+    </div>
+    <div className="card finance-monthly-toolbar no-print">
+      <div>
+        <label className="form-label">Rapport mensuel</label>
+        <input className="form-input" type="month" value={reportMonth} onChange={e=>selectReportMonth(e.target.value)} />
+      </div>
+      <div className="finance-monthly-toolbar-copy">
+        <strong>{reportMonthLabel(reportMonth)}</strong>
+        <small>{dates.from} → {dates.to} · Tous canaux</small>
+      </div>
+      <button className="btn btn-primary" onClick={printMonthlyReport}>Imprimer le rapport</button>
     </div>
     <div className="finance-period card finance-filter-card"><div><label className="form-label">Du</label><input className="form-input" type="date" value={dates.from} onChange={e => setDates(v => ({...v, from:e.target.value}))} /></div><div><label className="form-label">Au</label><input className="form-input" type="date" value={dates.to} onChange={e => setDates(v => ({...v, to:e.target.value}))} /></div><div className="finance-period-shortcuts">
   <button className="btn btn-sm" onClick={() => setDates(monthRange(0))}>M</button>
@@ -269,8 +313,74 @@ export default function Finance({ sales = [], orders = [], loading }) {
     </>}
 
     {tab !== 'result' && <FinanceList type={tab} entries={list(tab)} onAdd={() => openCreate(tab)} onEdit={openEdit} onArchive={archive} onAttachment={openAttachment} />}
+    <FinanceMonthlyReport month={reportMonth} dates={dates} stats={stats} purchasesTotal={receivedPurchasesTotal} />
     <FinanceModal type={modalType} editId={editId} form={form} setForm={setForm} saving={saving} onClose={closeModal} onSave={save} setAttachment={setAttachment} />
   </div>;
+}
+
+
+function FinanceMonthlyReport({ month, dates, stats, purchasesTotal }) {
+  const ca=Number(stats.revenue||0);
+  const orderCount=Number(stats.deliveredOrders||0);
+  const avgBasket=orderCount?ca/orderCount:0;
+  const foodCostRate=stats.productRevenue>0?stats.materialCost/stats.productRevenue*100:0;
+  const grossMarginRate=ca>0?stats.grossMargin/ca*100:0;
+  const result=Number(stats.operatingResult||0);
+  const resultRate=ca>0?result/ca*100:0;
+  const discountRate=(ca+Number(stats.discounts||0))>0?Number(stats.discounts||0)/(ca+Number(stats.discounts||0))*100:0;
+  return <section className="finance-monthly-report" aria-hidden="true">
+    <header className="finance-monthly-report-header">
+      <div><h1>RAPPORT FINANCIER MENSUEL</h1><strong>{reportMonthLabel(month)}</strong><span>Période : {new Date(`${dates.from}T12:00:00`).toLocaleDateString('fr-FR')} → {new Date(`${dates.to}T12:00:00`).toLocaleDateString('fr-FR')}</span></div>
+      <div><b>Inside · Cookieside</b><small>Chiffres clés Finance</small></div>
+    </header>
+    <div className="finance-report-kpis">
+      <ReportKpi label="CA commandé" value={ca} unit="DT" />
+      <ReportKpi label="Commandes" value={orderCount} />
+      <ReportKpi label="Panier moyen" value={avgBasket} unit="DT" />
+      <ReportKpi label="Remises" value={stats.discounts} unit="DT" sub={`${discountRate.toFixed(1)}% du brut`} />
+      <ReportKpi label="Coût matières" value={stats.materialCost} unit="DT" sub={`Food cost ${foodCostRate.toFixed(1)}%`} />
+      <ReportKpi label="Marge après livraison" value={stats.grossMargin} unit="DT" sub={`${grossMarginRate.toFixed(1)}% du CA`} />
+      <ReportKpi label="Marketing" value={stats.marketingExpenses} unit="DT" />
+      <ReportKpi label="Charges fixes" value={stats.fixedExpenses} unit="DT" />
+      <ReportKpi label="Charges variables" value={stats.variableExpenses} unit="DT" />
+      <ReportKpi label="Résultat exploitation" value={result} unit="DT" sub={`${resultRate.toFixed(1)}% du CA`} tone={result>=0?'positive':'negative'} />
+      <ReportKpi label="Encaissements" value={stats.cashIn} unit="DT" />
+      <ReportKpi label="Décaissements" value={stats.cashOut} unit="DT" />
+      <ReportKpi label="Achats globaux" value={purchasesTotal} unit="DT" sub="Matières + consommables reçus" />
+    </div>
+    <div className="finance-report-grid">
+      <section>
+        <h2>Pont de marge</h2>
+        <div className="finance-report-lines">
+          <span><small>CA produits</small><b>{Number(stats.productRevenue||0).toFixed(2)} DT</b></span>
+          <span><small>− Coût matières</small><b>{Number(stats.materialCost||0).toFixed(2)} DT</b></span>
+          <span><small>+ Livraison facturée</small><b>{Number(stats.deliveryRevenue||0).toFixed(2)} DT</b></span>
+          <span><small>− Coût livraison</small><b>{Number(stats.deliveryCost||0).toFixed(2)} DT</b></span>
+          <span className="total"><small>= Marge après livraison</small><b>{Number(stats.grossMargin||0).toFixed(2)} DT</b></span>
+        </div>
+      </section>
+      <section>
+        <h2>Structure des charges</h2>
+        <div className="finance-report-lines">
+          <span><small>Loyer</small><b>{Number(stats.rentExpenses||0).toFixed(2)} DT</b></span>
+          <span><small>Salaires</small><b>{Number(stats.salaryExpenses||0).toFixed(2)} DT</b></span>
+          <span><small>Autres charges fixes</small><b>{Number(stats.otherFixedExpenses||0).toFixed(2)} DT</b></span>
+          <span><small>Marketing</small><b>{Number(stats.marketingExpenses||0).toFixed(2)} DT</b></span>
+          <span><small>Achats matières & consommables</small><b>{Number(purchasesTotal||0).toFixed(2)} DT</b></span>
+        </div>
+      </section>
+    </div>
+    <div className="finance-report-cash">
+      <div><small>Flux net de trésorerie</small><strong>{Number(stats.netCashFlow||0).toFixed(2)} DT</strong></div>
+      <div><small>Investissements</small><strong>{Number(stats.investments||0).toFixed(2)} DT</strong></div>
+      <div><small>Seuil de rentabilité</small><strong>{stats.breakEvenRevenue>0?`${Number(stats.breakEvenRevenue).toFixed(2)} DT`:'—'}</strong></div>
+    </div>
+    <footer>Les achats matières affectent la trésorerie mais ne sont pas redéduits du résultat : leur coût est déjà intégré dans le coût recette des ventes.</footer>
+  </section>;
+}
+
+function ReportKpi({ label, value, unit, sub, tone }) {
+  return <div className={`finance-report-kpi ${tone||''}`}><small>{label}</small><strong>{Number(value||0).toFixed(unit==='DT'?2:0)}{unit?` ${unit}`:''}</strong>{sub&&<span>{sub}</span>}</div>;
 }
 
 function FinanceSection({ title, hint, children }) {
