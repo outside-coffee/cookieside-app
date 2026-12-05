@@ -1230,3 +1230,15 @@ tbody tr:hover td { background: var(--sand); }
   .finance-report-cash strong{font-size:12px;color:#0D1B3E}
   .finance-monthly-report footer{margin-top:12px;padding-top:7px;border-top:1px solid #DDE2EA;font-size:7px;line-height:1.35;color:#667085}
 }
+
+
+@media print{
+  body.print-finance-monthly-report #finance-monthly-print-report{
+    display:block!important;
+    visibility:visible!important;
+    position:static!important;
+    width:auto!important;
+    height:auto!important;
+    overflow:visible!important;
+  }
+}
