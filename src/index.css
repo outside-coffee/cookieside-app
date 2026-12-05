@@ -1173,3 +1173,60 @@ tbody tr:hover td { background: var(--sand); }
   .performance-report-costmix i{display:block;height:100%;background:#0D1B3E;border-radius:10px}
   .performance-report-costmix strong,.performance-report-costmix em{text-align:right;font-style:normal;color:#0D1B3E}
 }
+
+
+/* Finance monthly printable report */
+.finance-monthly-toolbar{display:grid;grid-template-columns:minmax(170px,220px) 1fr auto;gap:14px;align-items:end;padding:14px;margin-bottom:1rem}
+.finance-monthly-toolbar-copy{display:flex;flex-direction:column;gap:3px;padding-bottom:3px}
+.finance-monthly-toolbar-copy strong{color:var(--navy-800);font:700 15px var(--font-display);text-transform:capitalize}
+.finance-monthly-toolbar-copy small{color:var(--text-3);font-size:11px}
+.finance-monthly-report{display:none}
+
+@media(max-width:639px){
+  .finance-monthly-toolbar{grid-template-columns:1fr}
+  .finance-monthly-toolbar .btn{width:100%;justify-content:center}
+}
+
+@media print{
+  body.print-finance-monthly-report .topbar,
+  body.print-finance-monthly-report .nav,
+  body.print-finance-monthly-report .nav-mobile,
+  body.print-finance-monthly-report .page-inner>*:not(.finance-monthly-report){display:none!important}
+  body.print-finance-monthly-report .main-content,
+  body.print-finance-monthly-report .page-inner{margin:0!important;padding:0!important;max-width:none!important}
+  body.print-finance-monthly-report .finance-monthly-report{
+    display:block!important;
+    color:#111;
+    padding:8mm 9mm;
+    background:#fff;
+    font-family:Arial,sans-serif;
+  }
+  .finance-monthly-report-header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:10px;border-bottom:2px solid #0D1B3E}
+  .finance-monthly-report-header>div{display:flex;flex-direction:column;gap:2px}
+  .finance-monthly-report-header>div:last-child{text-align:right}
+  .finance-monthly-report-header h1{margin:0;font-size:16px;letter-spacing:.04em;color:#0D1B3E}
+  .finance-monthly-report-header strong{font-size:13px;text-transform:capitalize;color:#0D1B3E}
+  .finance-monthly-report-header span,.finance-monthly-report-header small{font-size:8px;color:#667085}
+  .finance-monthly-report-header b{font-size:11px;color:#0D1B3E}
+  .finance-report-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}
+  .finance-report-kpi{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid #DDE2EA;border-radius:7px;background:#F8FAFC;break-inside:avoid}
+  .finance-report-kpi small{font-size:7px;text-transform:uppercase;letter-spacing:.04em;color:#667085}
+  .finance-report-kpi strong{font-size:12px;color:#0D1B3E}
+  .finance-report-kpi span{font-size:7px;color:#667085}
+  .finance-report-kpi.positive{background:#F0F9F4}.finance-report-kpi.positive strong{color:#1E6B3C}
+  .finance-report-kpi.negative{background:#FFF3F2}.finance-report-kpi.negative strong{color:#8B2219}
+  .finance-report-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .finance-report-grid>section{border:1px solid #E5E7EB;border-radius:7px;padding:9px;break-inside:avoid}
+  .finance-report-grid h2{margin:0 0 7px;font-size:10px;color:#0D1B3E}
+  .finance-report-lines{display:flex;flex-direction:column}
+  .finance-report-lines span{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #EEF1F5;font-size:8px}
+  .finance-report-lines span:last-child{border-bottom:0}
+  .finance-report-lines small{color:#667085}
+  .finance-report-lines b{color:#0D1B3E}
+  .finance-report-lines .total{margin-top:3px;padding-top:6px;border-top:1.5px solid #0D1B3E;font-weight:700}
+  .finance-report-cash{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .finance-report-cash>div{display:flex;flex-direction:column;gap:2px;padding:9px;border-radius:7px;background:#F8FAFC;border:1px solid #E5E7EB}
+  .finance-report-cash small{font-size:7px;text-transform:uppercase;color:#667085}
+  .finance-report-cash strong{font-size:12px;color:#0D1B3E}
+  .finance-monthly-report footer{margin-top:12px;padding-top:7px;border-top:1px solid #DDE2EA;font-size:7px;line-height:1.35;color:#667085}
+}
