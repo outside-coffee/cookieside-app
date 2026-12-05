@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { attachmentsAPI, financeAPI } from '../lib/api';
 import { LoadingScreen, Modal, SectionHeader } from '../components/UI';
 
-const formatDate = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+import { calculateFinanceStats, calculateMonthlyReport, formatDate, getReceivedPurchases, inPeriod, monthValue, reportMonthLabel, reportMonthRange, sumReceivedPurchases } from '../lib/finance-report.mjs';
 const today = () => formatDate(new Date());
 const daysAgo = days => {
   const date = new Date();
@@ -16,29 +16,6 @@ const CATEGORIES = {
 };
 const FIXED_CATEGORIES = ['Loyer','Salaires'];
 const emptyForm = type => ({ entry_type:type, category:CATEGORIES[type][0], cost_nature:'variable', label:'', amount:'', entry_date:today(), payment_status:'paid', paid_at:today(), supplier:'', notes:'' });
-const inPeriod = (date, dates) => {
-  const value = String(date || '').slice(0, 10);
-  return value && (!dates.from || value >= dates.from) && (!dates.to || value <= dates.to);
-};
-const monthRange = offset => {
-  const now=new Date();
-  const first=new Date(now.getFullYear(),now.getMonth()+offset,1);
-  const last=offset===0 ? now : new Date(now.getFullYear(),now.getMonth()+offset+1,0);
-  return {from:formatDate(first),to:formatDate(last)};
-};
-const monthValue = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
-const reportMonthRange = value => {
-  const [year,month]=value.split('-').map(Number);
-  const now=new Date();
-  const first=new Date(year,month-1,1);
-  const monthEnd=new Date(year,month,0);
-  const current=year===now.getFullYear() && month===now.getMonth()+1;
-  return {from:formatDate(first),to:formatDate(current?now:monthEnd)};
-};
-const reportMonthLabel = value => {
-  const [year,month]=value.split('-').map(Number);
-  return new Date(year,month-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-};
 const weekRange = offset => {
   const now=new Date();
   const day=now.getDay() || 7;
@@ -48,19 +25,13 @@ const weekRange = offset => {
   sunday.setDate(monday.getDate()+6);
   return {from:formatDate(monday),to:formatDate(sunday)};
 };
-const isMarketingOrder = order => {
-  const label=String(order.promo_label || '').toLowerCase();
-  const notes=String(order.notes || '').toLowerCase();
-  return label.includes('photo') || label.includes('marketing') || notes.includes('photo image') || notes.includes('opération marketing');
-};
-
 export default function Finance({ sales = [], orders = [], loading }) {
   const [tab, setTab] = useState('result');
   const [entries, setEntries] = useState([]);
   const [entriesLoading, setEntriesLoading] = useState(true);
   const [dates, setDates] = useState({ from:daysAgo(30), to:today() });
   const [channel, setChannel] = useState('all');
-  const [reportMonth,setReportMonth]=useState(monthValue(new Date()));
+  const [reportMonth,setReportMonth]=useState(() => monthValue(new Date()));
   const [modalType, setModalType] = useState(null);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(emptyForm('expense'));
@@ -76,93 +47,23 @@ export default function Finance({ sales = [], orders = [], loading }) {
   useEffect(() => { loadEntries(); }, []);
 
   const filteredEntries = useMemo(() => entries.filter(entry => inPeriod(entry.entry_date, dates)), [entries, dates]);
-  const receivedPurchases = useMemo(() => filteredEntries.filter(entry => entry.entry_type === 'expense' && (entry.category === 'Achats matières' || entry.category.startsWith('Consommables ·'))), [filteredEntries]);
-  const receivedPurchasesTotal = useMemo(() => receivedPurchases.reduce((sum, entry) => sum + Number(entry.amount || 0), 0), [receivedPurchases]);
-
-  const recognizedOrders = useMemo(() => orders.filter(order =>
-    order.status !== 'Annulée' &&
-    (channel === 'all' || order.canal === channel) &&
-    inPeriod(order.created_at, dates)
-  ), [orders, dates, channel]);
-  const pendingOrders = useMemo(() => orders.filter(order =>
-    ['Vendu','Prête'].includes(order.status) &&
-    (channel === 'all' || order.canal === channel) &&
-    inPeriod(order.delivery_date || order.created_at, dates)
-  ), [orders, dates, channel]);
-  const recognizedOrderIds = useMemo(() => new Set(recognizedOrders.map(order=>order.id)), [recognizedOrders]);
-  const recognizedSales = useMemo(() => sales.filter(sale => recognizedOrderIds.has(sale.order_id)), [sales, recognizedOrderIds]);
-  const paidOrders = useMemo(() => orders.filter(order =>
-    order.status === 'Payé' &&
-    (channel === 'all' || order.canal === channel) &&
-    inPeriod(order.paid_at || order.delivered_at || order.delivery_date || order.created_at, dates)
-  ), [orders, dates, channel]);
-
-  const stats = useMemo(() => {
-    const revenue = recognizedOrders.reduce((sum,row)=>sum+Number(row.total_amount||0),0);
-    const discounts = recognizedOrders.reduce((sum,row)=>sum+Number(row.discount_amount||0),0);
-    const productRevenue = recognizedSales.reduce((sum,row)=>sum+Number(row.total_amount||0),0);
-    const productMargin = recognizedSales.reduce((sum,row)=>sum+Number(row.margin||0),0);
-    const materialCost = recognizedSales.reduce((sum,row)=>sum+Math.max(0,Number(row.total_amount||0)-Number(row.margin||0)),0);
-
-    const deliveryRevenue = recognizedOrders.reduce((sum,row)=>sum+Number(row.delivery_fee||0),0);
-    const deliveryCost = recognizedOrders.reduce((sum,row)=>sum+Number(row.delivery_cost||0),0);
-    const freeDeliveryCost = recognizedOrders.filter(row=>row.free_delivery).reduce((sum,row)=>sum+Number(row.delivery_cost||0),0);
-    const deliveryNet = deliveryRevenue-deliveryCost;
-    const pendingDeliveryCost = pendingOrders.reduce((sum,row)=>sum+Number(row.delivery_cost||0),0);
-    const pendingFreeDeliveryCost = pendingOrders.filter(row=>row.free_delivery).reduce((sum,row)=>sum+Number(row.delivery_cost||0),0);
-
-    const grossMargin = recognizedOrders.reduce((sum,row)=>sum+Number(row.margin||0),0);
-
-    const marketingOrders = recognizedOrders.filter(isMarketingOrder);
-    const marketingIds = new Set(marketingOrders.map(row=>row.id));
-    const marketingMaterialCost = recognizedSales.filter(row=>marketingIds.has(row.order_id))
-      .reduce((sum,row)=>sum+Math.max(0,Number(row.total_amount||0)-Number(row.margin||0)),0);
-    const marketingDeliveryCost = marketingOrders.reduce((sum,row)=>sum+Number(row.delivery_cost||0),0);
-    const marketingProductCost = marketingMaterialCost+marketingDeliveryCost;
-
-    const operatingEntries = filteredEntries.filter(e => e.entry_type === 'expense' && e.category !== 'Achats matières');
-    const fixedEntries = operatingEntries.filter(e => e.cost_nature === 'fixed');
-    const fixedExpenses = fixedEntries.reduce((sum,e)=>sum+Number(e.amount||0),0);
-    const rentExpenses = fixedEntries.filter(e=>e.category==='Loyer').reduce((sum,e)=>sum+Number(e.amount||0),0);
-    const salaryExpenses = fixedEntries.filter(e=>e.category==='Salaires').reduce((sum,e)=>sum+Number(e.amount||0),0);
-    const otherFixedExpenses = Math.max(0,fixedExpenses-rentExpenses-salaryExpenses);
-    const variableExpenses = operatingEntries.filter(e => e.cost_nature !== 'fixed').reduce((sum,e)=>sum+Number(e.amount||0),0);
-    const marketingExpenses = operatingEntries.filter(e=>e.category==='Marketing').reduce((sum,e)=>sum+Number(e.amount||0),0);
-    const operatingExpenses = fixedExpenses + variableExpenses;
-    const investments = filteredEntries.filter(e => e.entry_type === 'investment').reduce((sum, e) => sum + Number(e.amount || 0), 0);
-
-    const paidEntries = entries.filter(e => e.payment_status === 'paid' && inPeriod(e.paid_at || e.entry_date, dates));
-    const cashIn = paidOrders.reduce((sum,row)=>sum+Number(row.total_amount||0),0);
-    const cashOut = paidEntries.reduce((sum,e)=>sum+Number(e.amount||0),0);
-
-    const contributionMargin = grossMargin-variableExpenses;
-    const contributionRate = revenue>0?contributionMargin/revenue:0;
-    const breakEvenRevenue = contributionRate>0?fixedExpenses/contributionRate:0;
-    const marginRate = materialCost>0?grossMargin/materialCost*100:0;
-    const markupRate = revenue>0?grossMargin/revenue*100:0;
-    const days=Math.max(1,Math.round((new Date(`${dates.to||today()}T12:00:00`)-new Date(`${dates.from||dates.to||today()}T12:00:00`))/86400000)+1);
-    const breakEvenDays=revenue>0&&breakEvenRevenue>0?Math.ceil(days*breakEvenRevenue/revenue):0;
-    const pointMort=breakEvenDays?new Date(new Date(`${dates.from||dates.to||today()}T12:00:00`).getTime()+(breakEvenDays-1)*86400000):null;
-    const operatingResult = channel==='all' ? grossMargin-operatingExpenses : null;
-
-    return {
-      revenue,discounts,productRevenue,productMargin,materialCost,
-      deliveryRevenue,deliveryCost,freeDeliveryCost,deliveryNet,pendingDeliveryCost,pendingFreeDeliveryCost,grossMargin,
-      marketingMaterialCost,marketingDeliveryCost,marketingProductCost,marketingExpenses,totalMarketingCost:channel==='all'?marketingProductCost+marketingExpenses:marketingProductCost,
-      fixedExpenses,rentExpenses,salaryExpenses,otherFixedExpenses,variableExpenses,operatingExpenses,investments,
-      contributionMargin,contributionRate,breakEvenRevenue,marginRate,markupRate,
-      breakEvenDays,pointMort,periodDays:days,operatingResult,
-      cashIn,cashOut,netCashFlow:channel==='all'?cashIn-cashOut:null,
-      deliveredOrders:recognizedOrders.length,freeDeliveryOrders:recognizedOrders.filter(row=>row.free_delivery).length,
-      marketingOrders:marketingOrders.length
-    };
-  }, [recognizedOrders, recognizedSales, pendingOrders, paidOrders, filteredEntries, entries, dates, channel]);
+  const receivedPurchases = useMemo(() => getReceivedPurchases(filteredEntries), [filteredEntries]);
+  const receivedPurchasesTotal = useMemo(() => sumReceivedPurchases(receivedPurchases), [receivedPurchases]);
+  const stats = useMemo(() => calculateFinanceStats({ sales, orders, entries, dates, channel }), [sales, orders, entries, dates, channel]);
+  const report = useMemo(() => calculateMonthlyReport({ sales, orders, entries, month: reportMonth }), [sales, orders, entries, reportMonth]);
 
   const selectReportMonth = value => {
+    if (!value) return;
     setReportMonth(value);
     setDates(reportMonthRange(value));
     setChannel('all');
     setTab('result');
+  };
+  const selectMonthShortcut = offset => {
+    const now = new Date();
+    const month = monthValue(new Date(now.getFullYear(), now.getMonth() + offset, 1));
+    setReportMonth(month);
+    setDates(reportMonthRange(month, now));
   };
   const printMonthlyReport = () => {
     const previousTitle=document.title;
@@ -213,18 +114,18 @@ export default function Finance({ sales = [], orders = [], loading }) {
     </div>
     <div className="card finance-monthly-toolbar no-print">
       <div>
-        <label className="form-label">Rapport mensuel</label>
-        <input className="form-input" type="month" value={reportMonth} onChange={e=>selectReportMonth(e.target.value)} />
+        <label className="form-label" htmlFor="finance-report-month">Rapport mensuel</label>
+        <input id="finance-report-month" className="form-input" type="month" value={reportMonth} onChange={e=>selectReportMonth(e.target.value)} />
       </div>
       <div className="finance-monthly-toolbar-copy">
         <strong>{reportMonthLabel(reportMonth)}</strong>
-        <small>{dates.from} → {dates.to} · Tous canaux</small>
+        <small>{report.dates.from} → {report.dates.to} · Tous canaux</small>
       </div>
       <button className="btn btn-primary" onClick={printMonthlyReport}>Imprimer le rapport</button>
     </div>
     <div className="finance-period card finance-filter-card"><div><label className="form-label">Du</label><input className="form-input" type="date" value={dates.from} onChange={e => setDates(v => ({...v, from:e.target.value}))} /></div><div><label className="form-label">Au</label><input className="form-input" type="date" value={dates.to} onChange={e => setDates(v => ({...v, to:e.target.value}))} /></div><div className="finance-period-shortcuts">
-  <button className="btn btn-sm" onClick={() => setDates(monthRange(0))}>M</button>
-  <button className="btn btn-sm" onClick={() => setDates(monthRange(-1))}>M-1</button>
+  <button className="btn btn-sm" onClick={() => selectMonthShortcut(0)}>M</button>
+  <button className="btn btn-sm" onClick={() => selectMonthShortcut(-1)}>M-1</button>
   <button className="btn btn-sm" onClick={() => setDates(weekRange(0))}>S</button>
   <button className="btn btn-sm" onClick={() => setDates(weekRange(-1))}>S-1</button>
   <button className="btn btn-sm" onClick={() => setDates({from:daysAgo(30),to:today()})}>30 jours</button>
@@ -312,7 +213,7 @@ export default function Finance({ sales = [], orders = [], loading }) {
     </>}
 
     {tab !== 'result' && <FinanceList type={tab} entries={list(tab)} onAdd={() => openCreate(tab)} onEdit={openEdit} onArchive={archive} onAttachment={openAttachment} />}
-    <FinanceMonthlyReport month={reportMonth} dates={dates} stats={stats} purchasesTotal={receivedPurchasesTotal} />
+    <FinanceMonthlyReport {...report} />
     <FinanceModal type={modalType} editId={editId} form={form} setForm={setForm} saving={saving} onClose={closeModal} onSave={save} setAttachment={setAttachment} />
   </div>;
 }
@@ -327,7 +228,7 @@ function FinanceMonthlyReport({ month, dates, stats, purchasesTotal }) {
   const result=Number(stats.operatingResult||0);
   const resultRate=ca>0?result/ca*100:0;
   const discountRate=(ca+Number(stats.discounts||0))>0?Number(stats.discounts||0)/(ca+Number(stats.discounts||0))*100:0;
-  return <section className="finance-monthly-report" aria-hidden="true">
+  return <section className="finance-monthly-report">
     <header className="finance-monthly-report-header">
       <div><h1>RAPPORT FINANCIER MENSUEL</h1><strong>{reportMonthLabel(month)}</strong><span>Période : {new Date(`${dates.from}T12:00:00`).toLocaleDateString('fr-FR')} → {new Date(`${dates.to}T12:00:00`).toLocaleDateString('fr-FR')}</span></div>
       <div><b>Inside · Cookieside</b><small>Chiffres clés Finance</small></div>
