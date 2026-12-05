@@ -174,7 +174,6 @@ export default function Finance({ sales = [], orders = [], loading }) {
     };
     window.addEventListener('afterprint',cleanup,{once:true});
     window.print();
-    setTimeout(cleanup,1000);
   };
 
   const openCreate = type => { setEditId(null); setForm(emptyForm(type)); setAttachment(null); setModalType(type); };
@@ -328,7 +327,7 @@ function FinanceMonthlyReport({ month, dates, stats, purchasesTotal }) {
   const result=Number(stats.operatingResult||0);
   const resultRate=ca>0?result/ca*100:0;
   const discountRate=(ca+Number(stats.discounts||0))>0?Number(stats.discounts||0)/(ca+Number(stats.discounts||0))*100:0;
-  return <section className="finance-monthly-report" aria-hidden="true">
+  return <section className="finance-monthly-report" id="finance-monthly-print-report">
     <header className="finance-monthly-report-header">
       <div><h1>RAPPORT FINANCIER MENSUEL</h1><strong>{reportMonthLabel(month)}</strong><span>Période : {new Date(`${dates.from}T12:00:00`).toLocaleDateString('fr-FR')} → {new Date(`${dates.to}T12:00:00`).toLocaleDateString('fr-FR')}</span></div>
       <div><b>Inside · Cookieside</b><small>Chiffres clés Finance</small></div>
