@@ -3,11 +3,12 @@ import toast from 'react-hot-toast';
 import { attachmentsAPI, financeAPI } from '../lib/api';
 import { LoadingScreen, Modal, SectionHeader } from '../components/UI';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const formatDate = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const today = () => formatDate(new Date());
 const daysAgo = days => {
   const date = new Date();
   date.setDate(date.getDate() - days);
-  return date.toISOString().slice(0, 10);
+  return formatDate(date);
 };
 const CATEGORIES = {
   expense: ['Achats matières', 'Consommables · Hygiène et nettoyage', 'Consommables · Production', 'Consommables · Emballages', 'Consommables · Bureau et divers', 'Loyer', 'Énergie', 'Transport', 'Marketing', 'Services', 'Salaires', 'Autre charge'],
@@ -19,7 +20,6 @@ const inPeriod = (date, dates) => {
   const value = String(date || '').slice(0, 10);
   return value && (!dates.from || value >= dates.from) && (!dates.to || value <= dates.to);
 };
-const formatDate = date => date.toISOString().slice(0,10);
 const monthRange = offset => {
   const now=new Date();
   const first=new Date(now.getFullYear(),now.getMonth()+offset,1);
@@ -346,6 +346,7 @@ function FinanceMonthlyReport({ month, dates, stats, purchasesTotal }) {
       <ReportKpi label="Résultat exploitation" value={result} unit="DT" sub={`${resultRate.toFixed(1)}% du CA`} tone={result>=0?'positive':'negative'} />
       <ReportKpi label="Encaissements" value={stats.cashIn} unit="DT" />
       <ReportKpi label="Décaissements" value={stats.cashOut} unit="DT" />
+      <ReportKpi label="Achats globaux" value={purchasesTotal} unit="DT" sub="Matières + consommables reçus" />
     </div>
     <div className="finance-report-grid">
       <section>
