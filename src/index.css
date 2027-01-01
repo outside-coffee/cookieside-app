@@ -1234,3 +1234,58 @@ tbody tr:hover td { background: var(--sand); }
   .finance-report-cash strong{font-size:12px;color:#0D1B3E}
   .finance-monthly-report footer{margin-top:12px;padding-top:7px;border-top:1px solid #DDE2EA;font-size:7px;line-height:1.35;color:#667085}
 }
+
+/* Invoice printing: remove the screen-only order list and fixed modal from
+   pagination. A fixed-position modal is repeated on each printed page. */
+@media print {
+  .page-inner:has(> .modal-backdrop .invoice-print) > :not(.modal-backdrop:has(.invoice-print)) {
+    display:none !important;
+  }
+  .modal-backdrop:has(.invoice-print),
+  .modal-backdrop:has(.invoice-print) .modal,
+  .modal-backdrop:has(.invoice-print) .modal-body {
+    display:block !important;
+    position:static !important;
+    inset:auto !important;
+    width:100% !important;
+    max-width:none !important;
+    height:auto !important;
+    min-height:0 !important;
+    max-height:none !important;
+    overflow:visible !important;
+    margin:0 !important;
+    padding:0 !important;
+    background:#fff !important;
+    border:0 !important;
+    border-radius:0 !important;
+    box-shadow:none !important;
+    animation:none !important;
+    transform:none !important;
+  }
+  .modal-backdrop:has(.invoice-print) .modal-header,
+  .modal-backdrop:has(.invoice-print) .modal-footer,
+  .modal-backdrop:has(.invoice-print) .modal-body > :not(.invoice-print) {
+    display:none !important;
+  }
+  .modal-backdrop:has(.invoice-print) .invoice-print {
+    position:static !important;
+    inset:auto !important;
+    font-size:11px;
+    line-height:1.4;
+    print-color-adjust:exact;
+    -webkit-print-color-adjust:exact;
+  }
+  .invoice-print .invoice-head { padding-bottom:12px; }
+  .invoice-print .invoice-meta {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:12px;
+    padding:12px 0;
+  }
+  .invoice-print .invoice-meta div { min-width:0; overflow-wrap:anywhere; }
+  .invoice-print .invoice-table th,
+  .invoice-print .invoice-table td { padding:6px 8px; }
+  .invoice-print .invoice-table tr { break-inside:avoid; }
+  .invoice-print .invoice-total { padding:12px 8px; break-inside:avoid; }
+  .invoice-print .invoice-notes { padding:8px; overflow-wrap:anywhere; }
+  .invoice-print .invoice-footer { margin-top:16px; padding-top:10px; break-inside:avoid; }
+}
